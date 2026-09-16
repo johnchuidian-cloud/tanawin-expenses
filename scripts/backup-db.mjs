@@ -1,5 +1,5 @@
 /**
- * Full-database backup to local JSON files — covers BOTH Supabase projects:
+ * Full-database backup to local JSON files — covers the Supabase projects:
  *
  *   shared/ — the Finance+Kitchen project (creds from this repo's .env + .env.local)
  *   menu/   — the Tanawin Menu project   (creds from ../tanawin-menu/.env.local,
@@ -37,6 +37,7 @@ function readEnv(absPath, key) {
 }
 
 const menuRepo = join(repoRoot, "..", "..", "tanawin-menu");
+const maintenanceRepo = join(repoRoot, "..", "..", "tanawin-maintenance");
 const PROJECTS = [
   {
     name: "shared", // Finance + Kitchen (one Supabase project)
@@ -48,6 +49,12 @@ const PROJECTS = [
     name: "menu", // Tanawin Menu (its own Supabase project)
     url: readEnv(join(menuRepo, ".env.local"), "SUPABASE_URL"),
     key: readEnv(join(menuRepo, ".env.local"), "SUPABASE_SERVICE_ROLE_KEY"),
+    required: false,
+  },
+  {
+    name: "maintenance", // Tanawin Maintenance (its own Supabase project, 2026-09-16)
+    url: readEnv(join(maintenanceRepo, ".env.local"), "SUPABASE_URL"),
+    key: readEnv(join(maintenanceRepo, ".env.local"), "SUPABASE_SERVICE_ROLE_KEY"),
     required: false,
   },
 ];
