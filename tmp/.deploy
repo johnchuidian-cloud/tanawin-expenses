@@ -68,3 +68,4 @@ trigger
 2026-06-18w — Scale: month-at-a-time receipts pack (no more all-time memory blowup), parallel bootstrap paging, quadratic scans removed, entries ledger renders a 150-row window.
 2026-06-18x — Security headers (_headers): CSP report-only to start, plus X-Frame-Options, Permissions-Policy, nosniff, Referrer-Policy.
 2026-06-18y — CSP flipped from report-only to ENFORCING, after walking every screen in all three roles with the policy applied enforcing locally.
+2026-06-18z — Staff Home now shows the Hub button (the staff layout was missed on 07-30); portfolio screenshots + demo PDF refreshed.
