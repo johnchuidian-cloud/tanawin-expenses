@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { User as UserIcon } from "lucide-react";
 import { useCurrentUser, logout, homePathFor } from "@/lib/auth";
 import BottomNav from "@/components/BottomNav";
+import HubLink from "@/components/HubLink";
 import NotificationsBell from "@/components/NotificationsBell";
 import UndoToast from "@/components/UndoToast";
 
@@ -40,6 +41,11 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
         </div>
         <div className="flex items-center gap-1">
           <NotificationsBell user={user} />
+          {/* Staff-only layout by construction (see the gate above), so the
+              target is always the reduced /staff launcher. This layout was
+              missed when the Hub link was extended to staff on 2026-07-30 —
+              staff saw it on shared screens but not on their own Home. */}
+          <HubLink role="staff" />
           <button
             onClick={() => {
               logout();
