@@ -6,11 +6,12 @@ import { AlertCircle, ArrowDownRight, ArrowUpRight, Clock, Plus, RotateCcw, Stor
 import { useCurrentUser } from "@/lib/auth";
 import { useStoreTick } from "@/lib/useStoreTick";
 import { clearPcfBalance, getEntries, getPcfBalance, getPcfLedger, getUserById } from "@/lib/store";
-import { peso, pesoShort, relativeDate, formatDate, toIsoDate, toMonthKey, entryInMonth, monthLabel } from "@/lib/format";
+import { peso, relativeDate, formatDate, toIsoDate, toMonthKey, entryInMonth, monthLabel } from "@/lib/format";
 import ExportButton from "@/components/ExportButton";
 import ReceiptsPackButton from "@/components/ReceiptsPackButton";
 import RefreshButton from "@/components/RefreshButton";
 import ExpenseByTagChart from "@/components/ExpenseByTagChart";
+import MonthTrendBars from "@/components/MonthTrendBars";
 import { paidFromBadgeClasses, paidFromLabel, paidFromRowClasses } from "@/lib/payment-meta";
 import { MonthGrid, type MonthScope } from "@/components/MonthGrid";
 
@@ -335,24 +336,12 @@ export default function AdminDashboardPage() {
       )}
 
       {/* Month on month — anchored to the selected month so picking February
-          shows October..February instead of always January..May. */}
+          shows October..February instead of always January..May. Each bar is a
+          link into that month's entries. */}
       <div className="px-5 pt-5">
         <p className="text-sm font-medium text-ink-900 mb-2">Month on month</p>
-        <div className="flex gap-2 h-28">
-          {momData.map((m) => (
-            <div key={m.key} className="flex-1 flex flex-col items-center gap-1">
-              <div className="w-full flex-1 flex items-end">
-                <div
-                  className={"w-full rounded-t " + (m.partial ? "bg-leaf-200" : "bg-leaf-400")}
-                  style={{ height: `${(m.total / maxMonthTotal) * 100}%`, minHeight: m.total > 0 ? "4px" : "0" }}
-                  title={`${monthLabel(m.key)}: ${peso(m.total)}${m.partial ? " (partial)" : ""}`}
-                />
-              </div>
-              <p className="text-[10px] text-ink-500">{m.label}</p>
-              <p className="text-[10px] text-ink-700 font-medium">{pesoShort(m.total)}</p>
-            </div>
-          ))}
-        </div>
+        <MonthTrendBars months={momData} maxTotal={maxMonthTotal} showValues />
+        <p className="text-[11px] text-ink-300 mt-1">Tap a month to see its entries</p>
       </div>
 
       {/* Recent entries — restricted to scope. The /entries link carries the

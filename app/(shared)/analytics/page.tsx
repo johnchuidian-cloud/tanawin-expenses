@@ -29,6 +29,7 @@ import { peso, pesoShort, monthLabel, toMonthKey, entryInMonth } from "@/lib/for
 import { paidFromLabel } from "@/lib/payment-meta";
 import { tagColorAt, TAG_OTHER_COLOR } from "@/lib/chart-colors";
 import ExpenseByTagChart from "@/components/ExpenseByTagChart";
+import MonthTrendBars from "@/components/MonthTrendBars";
 
 type Insight = {
   tone: "good" | "warn" | "info";
@@ -196,7 +197,8 @@ export default function AnalyticsPage() {
       key,
       label: monthLabel(key).split(" ")[0].slice(0, 3),
       total: totals.get(key) ?? 0,
-      selected: selected.includes(key),
+      // Darker bar for a month that's in the Period filter.
+      highlight: selected.includes(key),
     }));
   }, [availableMonths, entries, selected]);
   const maxTrend = Math.max(...trend.map((t) => t.total), 1);
@@ -461,21 +463,14 @@ export default function AnalyticsPage() {
           {trend.length > 1 && (
             <div className="px-5 pt-5">
               <p className="text-sm font-medium text-ink-900 mb-2">Month trend</p>
-              <div className="flex gap-1.5 h-28">
-                {trend.map((m) => (
-                  <div key={m.key} className="flex-1 flex flex-col items-center gap-1 min-w-0">
-                    <div className="w-full flex-1 flex items-end">
-                      <div
-                        className={"w-full rounded-t " + (m.selected ? "bg-leaf-500" : "bg-leaf-300")}
-                        style={{ height: `${(m.total / maxTrend) * 100}%`, minHeight: m.total > 0 ? "4px" : "0" }}
-                        title={`${monthLabel(m.key)}: ${peso(m.total)}`}
-                      />
-                    </div>
-                    <p className="text-[9px] text-ink-500">{m.label}</p>
-                  </div>
-                ))}
-              </div>
-              <p className="text-[11px] text-ink-300 mt-1">Most recent {trend.length} months · check a month above to highlight</p>
+              {/* Tapping a bar leaves for that month's entries; the Period
+                  checkboxes above are what re-filter this page. Two different
+                  gestures on the same months, so the caption spells both out. */}
+              <MonthTrendBars months={trend} maxTotal={maxTrend} dense hrefSuffix="&from=analytics" />
+              <p className="text-[11px] text-ink-300 mt-1">
+                Most recent {trend.length} months · tap a bar for that month&apos;s entries · check a
+                month above to highlight
+              </p>
             </div>
           )}
         </>
