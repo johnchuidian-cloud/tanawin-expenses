@@ -13,12 +13,14 @@ import {
   ChevronRight,
   GitMerge,
   Image as ImageIcon,
+  ListChecks,
   Loader2,
   Plus,
   RotateCcw,
   Scissors,
   Trash2,
   Wallet,
+  Wand2,
 } from "lucide-react";
 import { useCurrentUser } from "@/lib/auth";
 import { useStoreTick } from "@/lib/useStoreTick";
@@ -44,6 +46,7 @@ import { paidFromRowClasses } from "@/lib/payment-meta";
 import { effectiveReconciliation } from "@/lib/validation";
 import ReplaceReceiptPhotoButton from "@/components/ReplaceReceiptPhotoButton";
 import ReceiptDeletionsLog from "@/components/ReceiptDeletionsLog";
+import BulkCorrectModal from "@/components/BulkCorrectModal";
 
 export default function AdminGalleryDetailPage() {
   useStoreTick();
@@ -55,6 +58,23 @@ export default function AdminGalleryDetailPage() {
   const [photoErrored, setPhotoErrored] = useState(false);
   const [busy, setBusy] = useState(false);
   const [toolError, setToolError] = useState<string | null>(null);
+
+  // Batch edit over this receipt's own line items. The same tool exists on the
+  // ledger (/entries → Select → Correct), but a wrong funding source is spotted
+  // while looking at the receipt, so it has to be fixable from here — usually
+  // "the whole receipt was logged against the wrong fund".
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [correcting, setCorrecting] = useState(false);
+  const [doneMsg, setDoneMsg] = useState<string | null>(null);
+
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+  function exitSelect() {
+    setSelectMode(false);
+    setSelectedIds([]);
+  }
   // Photo isn't downloaded at app start — fetch it for this receipt on open.
   const photoReady = isReceiptPhotoLoaded(params.id);
   useEffect(() => {
@@ -66,6 +86,23 @@ export default function AdminGalleryDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [receipt?.id, allEntries],
   );
+
+  // Selection is held by id, so an item deleted or split off while select mode
+  // is open simply drops out instead of being "corrected" after it's gone.
+  const selectedEntries = useMemo(
+    () => linkedEntries.filter((e) => selectedIds.includes(e.id)),
+    [linkedEntries, selectedIds],
+  );
+
+  function handleApplied(n: number) {
+    setCorrecting(false);
+    exitSelect();
+    // n counts what actually differed, so zero means the selection already had
+    // the values asked for — say that rather than "Updated 0 line items".
+    const msg = n === 0 ? "Already set — nothing changed" : `Updated ${n} line item${n === 1 ? "" : "s"}`;
+    setDoneMsg(msg);
+    setTimeout(() => setDoneMsg((cur) => (cur === msg ? null : cur)), 4000);
+  }
 
   // Possible duplicates: other receipts from the same vendor, closest date
   // first. "Same date" + "same total" together is a strong duplicate signal.
@@ -377,17 +414,72 @@ export default function AdminGalleryDetailPage() {
       {/* Line items — each opens its entry; split/delete are the experimental
           duplicate-cleanup tools. */}
       <div className="px-5 pt-4">
-        <div className="flex items-baseline justify-between mb-2">
+        <div className="flex items-baseline justify-between gap-2 mb-2">
           <p className="text-sm font-medium text-ink-900">
             Line items · {linkedEntries.length}
           </p>
-          <Link
-            href={`/new?receiptId=${receipt.id}`}
-            className="btn btn-sm bg-leaf-500 text-white border-leaf-500"
-          >
-            <Plus className="w-3.5 h-3.5" /> Add line item
-          </Link>
+          <div className="flex items-center gap-2">
+            {selectMode ? (
+              <button onClick={exitSelect} className="btn btn-sm bg-white border-sand-200 text-ink-700">
+                Cancel
+              </button>
+            ) : (
+              <>
+                {linkedEntries.length > 1 && (
+                  <button
+                    onClick={() => setSelectMode(true)}
+                    className="btn btn-sm bg-white border-sand-200 text-ink-700"
+                  >
+                    <ListChecks className="w-3.5 h-3.5" /> Select
+                  </button>
+                )}
+                <Link
+                  href={`/new?receiptId=${receipt.id}`}
+                  className="btn btn-sm bg-leaf-500 text-white border-leaf-500"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Add line item
+                </Link>
+              </>
+            )}
+          </div>
         </div>
+
+        {/* Selection bar — sticky so "Correct" stays reachable down a long
+            receipt. Select all is here because the usual fix is the whole
+            receipt, not a single line. */}
+        {selectMode && (
+          <div className="sticky top-0 z-20 -mx-5 px-5 py-2 mb-2 bg-leaf-50 border-y border-leaf-200 flex items-center justify-between gap-2">
+            <p className="text-xs text-ink-700 flex-shrink-0">
+              {selectedIds.length} selected
+              {selectedIds.length === 0 && <span className="text-ink-500"> · tap items to pick</span>}
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() =>
+                  setSelectedIds(
+                    selectedIds.length === linkedEntries.length ? [] : linkedEntries.map((e) => e.id),
+                  )
+                }
+                className="text-[11px] text-ink-500 hover:underline"
+              >
+                {selectedIds.length === linkedEntries.length ? "Clear" : "Select all"}
+              </button>
+              <button
+                onClick={() => setCorrecting(true)}
+                disabled={selectedIds.length === 0}
+                className="btn btn-sm bg-leaf-500 text-white border-leaf-500 disabled:opacity-50"
+              >
+                <Wand2 className="w-3.5 h-3.5" /> Correct
+              </button>
+            </div>
+          </div>
+        )}
+
+        {doneMsg && (
+          <p className="mb-2 text-xs text-leaf-600 inline-flex items-center gap-1.5">
+            <Check className="w-3.5 h-3.5" /> {doneMsg}
+          </p>
+        )}
         {linkedEntries.length === 0 ? (
           <p className="text-xs text-ink-500">
             No line items logged against this receipt yet.
@@ -398,42 +490,78 @@ export default function AdminGalleryDetailPage() {
               const hasOpenFlag = entry.flags.some((f) => !f.resolved);
               const logger = getUserById(entry.loggedBy);
               const personal = isEntryPersonal(entry.id);
+              const selected = selectedIds.includes(entry.id);
+              // Same row content whether it's a link to the entry or a
+              // selection toggle — only the wrapper and the trailing
+              // chevron/checkbox change.
+              const rowBody = (
+                <>
+                  {selectMode && (
+                    <span
+                      className={
+                        "w-4 h-4 mr-2.5 rounded flex items-center justify-center flex-shrink-0 border " +
+                        (selected
+                          ? "bg-leaf-500 border-leaf-500 text-white"
+                          : "bg-white border-sand-300 text-transparent")
+                      }
+                    >
+                      <Check className="w-3 h-3" strokeWidth={3} />
+                    </span>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm text-ink-900 truncate">
+                      {hasOpenFlag && (
+                        <AlertCircle className="w-3 h-3 text-clay-500 inline mr-1 -mt-0.5" />
+                      )}
+                      {entry.item}
+                      {personal && (
+                        <span className="ml-1.5 align-middle text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                          Personal
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-[11px] text-ink-500 mt-0.5">
+                      {entry.qty} × {peso(entry.unitPrice, { cents: true })} ·{" "}
+                      {entry.category} · {logger?.name ?? "—"}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 ml-3 flex-shrink-0">
+                    <p className="text-sm font-medium text-ink-900">
+                      {peso(entry.total)}
+                    </p>
+                    {!selectMode && <ChevronRight className="w-4 h-4 text-ink-300" />}
+                  </div>
+                </>
+              );
               return (
                 <div
                   key={entry.id}
                   className={
                     "rounded-lg border overflow-hidden " +
-                    paidFromRowClasses(entry.paidFrom)
+                    paidFromRowClasses(entry.paidFrom) +
+                    (selected ? " ring-2 ring-leaf-400" : "")
                   }
                 >
-                  <Link
-                    href={`/entries/${entry.id}`}
-                    className="flex items-center justify-between p-2.5"
-                  >
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm text-ink-900 truncate">
-                        {hasOpenFlag && (
-                          <AlertCircle className="w-3 h-3 text-clay-500 inline mr-1 -mt-0.5" />
-                        )}
-                        {entry.item}
-                        {personal && (
-                          <span className="ml-1.5 align-middle text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
-                            Personal
-                          </span>
-                        )}
-                      </p>
-                      <p className="text-[11px] text-ink-500 mt-0.5">
-                        {entry.qty} × {peso(entry.unitPrice, { cents: true })} ·{" "}
-                        {entry.category} · {logger?.name ?? "—"}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1 ml-3 flex-shrink-0">
-                      <p className="text-sm font-medium text-ink-900">
-                        {peso(entry.total)}
-                      </p>
-                      <ChevronRight className="w-4 h-4 text-ink-300" />
-                    </div>
-                  </Link>
+                  {selectMode ? (
+                    <button
+                      type="button"
+                      onClick={() => toggleSelect(entry.id)}
+                      aria-pressed={selected}
+                      className="w-full flex items-center justify-between p-2.5 text-left"
+                    >
+                      {rowBody}
+                    </button>
+                  ) : (
+                    <Link
+                      href={`/entries/${entry.id}`}
+                      className="flex items-center justify-between p-2.5"
+                    >
+                      {rowBody}
+                    </Link>
+                  )}
+                  {/* Per-item tools are hidden while selecting: a stray tap on
+                      Delete during a batch edit is not recoverable. */}
+                  {!selectMode && (
                   <div className="flex border-t border-sand-200/70 divide-x divide-sand-200/70">
                     <button
                       onClick={() => handleTogglePersonal(entry.id, personal)}
@@ -460,6 +588,7 @@ export default function AdminGalleryDetailPage() {
                       <Trash2 className="w-3 h-3" /> Delete
                     </button>
                   </div>
+                  )}
                 </div>
               );
             })}
@@ -518,6 +647,17 @@ export default function AdminGalleryDetailPage() {
             ))}
           </div>
         </div>
+      )}
+
+      {/* Opened from a receipt the usual fix is the funding source, so that's
+          the switch that starts on — not "move to month" as on the ledger. */}
+      {correcting && selectedEntries.length > 0 && (
+        <BulkCorrectModal
+          entries={selectedEntries}
+          initialFields={{ month: false, paidFrom: true }}
+          onClose={() => setCorrecting(false)}
+          onApplied={handleApplied}
+        />
       )}
 
       {toolError && (

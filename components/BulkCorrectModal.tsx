@@ -27,10 +27,17 @@ export default function BulkCorrectModal({
   entries,
   onClose,
   onApplied,
+  initialFields,
 }: {
   entries: Entry[];
   onClose: () => void;
   onApplied: (count: number) => void;
+  /**
+   * Which field switches start on. The ledger opens with "move to month"
+   * ticked — that's the fix it's usually reached for. Opened from a receipt
+   * it's the funding source instead, so the caller says which.
+   */
+  initialFields?: { month?: boolean; category?: boolean; paidFrom?: boolean };
 }) {
   const categories = getCategoryDefs();
   const me = useCurrentUser();
@@ -44,11 +51,11 @@ export default function BulkCorrectModal({
     return [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
   }, [entries]);
 
-  const [doMonth, setDoMonth] = useState(true);
+  const [doMonth, setDoMonth] = useState(initialFields?.month ?? true);
   const [month, setMonth] = useState(defaultMonth); // "YYYY-MM"
-  const [doCategory, setDoCategory] = useState(false);
+  const [doCategory, setDoCategory] = useState(initialFields?.category ?? false);
   const [category, setCategory] = useState(categories[0]?.id ?? "");
-  const [doPaidFrom, setDoPaidFrom] = useState(false);
+  const [doPaidFrom, setDoPaidFrom] = useState(initialFields?.paidFrom ?? false);
   const [paidFrom, setPaidFrom] = useState<PaymentSource>("pcf");
   const [busy, setBusy] = useState(false);
 
@@ -83,12 +90,16 @@ export default function BulkCorrectModal({
     let n = 0;
     for (const e of entries) {
       const u = buildUpdates(e);
-      if (Object.keys(u).length > 0) {
+      // Only write entries that actually differ. Selecting a whole receipt
+      // where half the lines are already right is normal, and re-writing the
+      // rest would spend a round trip each and inflate the "corrected N"
+      // count into something the user can't reconcile with what they saw.
+      const summary = changeSummary(e, u);
+      if (summary) {
         updateEntry(e.id, u);
         // Log the change to the entry's edit history (single-entry edits do
         // this too; bulk previously didn't, leaving no audit trail).
-        const summary = changeSummary(e, u);
-        if (summary && me) {
+        if (me) {
           appendEntryHistory(e.id, { at: new Date().toISOString(), by: me.id, summary });
         }
         n++;
